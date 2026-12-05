@@ -20,7 +20,7 @@ It is one Python file with no dependencies beyond ffmpeg, which does all of the 
 1. **Removes background noise** with a neural noise model (RNNoise, the same family OBS uses for its noise suppression filter).
 2. **Levels the speakers.** A quiet guest is brought up to match a loud host within a fraction of a second of starting to talk. Pauses are left alone, so hiss is not turned up between sentences.
 3. **Holds a loudness target.** -16 LUFS by default, the usual podcast level. Use `--target -14` to match YouTube's reference level.
-4. **Limits peaks** at -1.5 dB so nothing clips.
+4. **Limits peaks** at -1.5 dB true peak so nothing clips, including after the platform re-encodes the audio.
 
 The video is copied through bit for bit. It is never re-encoded, so there is no quality loss and very little CPU use.
 
@@ -37,19 +37,27 @@ The test suite builds a recording of two synthetic voices, one about 14 LU quiet
 | | Sent | Arrived |
 |---|---|---|
 | Loud speaker | -28.3 LUFS | -15.9 LUFS |
-| Quiet speaker | -42.2 LUFS | -16.3 LUFS |
+| Quiet speaker | -42.2 LUFS | -16.2 LUFS |
 | Gap between the two | 13.9 LU | 0.3 LU |
 | Overall loudness | -29.1 LUFS | -16.2 LUFS |
-| True peak | -13.9 dB | -1.9 dB |
+| True peak | -13.8 dB | -2.3 dB |
 | Video packets | 1,410 | 1,410 |
 
 Other measurements from the same recording:
 
 - **Noise.** In the pauses, the quiet speaker sat 11 dB above the hiss before and 42 dB above it after.
-- **Added delay.** About 0.65 seconds more than sending direct (0.62 and 0.66 s in two runs). Live platforms already run many seconds behind, so viewers will not notice.
+- **Added delay.** About 0.6 seconds more than sending direct (0.60 to 0.66 s across four runs). Live platforms already run many seconds behind, so viewers will not notice.
 - **Sound against picture.** The audio lands about 15 ms late against the video, which is under half a frame at 30 fps.
 
-These numbers come from synthetic voices on a local loopback. See [Status](#status) for what has and has not been tested, and try it on one of your own recordings before trusting it with a show.
+Those numbers come from synthetic voices on a local loopback. On real voices, an excerpt of just under nine minutes from a multi-guest live show, run through the same chain as a file:
+
+| | Before | After |
+|---|---|---|
+| Overall loudness | -24.0 LUFS | -16.4 LUFS |
+| Loudness range | 5.9 LU | 2.2 LU |
+| True peak | -1.9 dB | -1.6 dB |
+
+Numbers are not ears. See [Status](#status) for what has and has not been tested, and try it on one of your own recordings before trusting it with a show.
 
 ## What you need
 
@@ -170,7 +178,7 @@ The relay runs one ffmpeg process. Video packets are copied from input to output
 | Leveler | `dynaudnorm` | Short overlapping frames with a small smoothing window, so a speaker change is followed quickly. Frames below a threshold are treated as pauses and left alone. |
 | Compressor | `acompressor` | 3:1 above -20 dB, to tame peaks inside a voice. |
 | Gain to target | `volume` | Brings the result to the loudness target. |
-| Limiter | `alimiter` | Hard ceiling. |
+| Limiter | `alimiter` at 4x the sample rate | Hard ceiling. Run oversampled and slightly under the ceiling so peaks between samples stay under it too. |
 
 Around ffmpeg, the Python wrapper builds the command, restarts it when a stream ends or drops, rejects senders with the wrong key, and hides keys in everything it prints. Run `relay --dry-run` to see the exact command.
 
@@ -188,7 +196,7 @@ Version 0.1. What has been tested, each time on a single machine (Windows 11 wit
 
 What has **not** been tested yet:
 
-- Real human voices judged by ear. The measurements above are from synthetic voices.
+- The result judged by ear. Everything above is measured, on synthetic voices and on one excerpt of a real show. Nobody has yet listened critically to the output.
 - OBS or any browser-based studio as the sender. The tests use ffmpeg as the sender.
 - The real YouTube or X ingest servers.
 - A show-length run of several hours.

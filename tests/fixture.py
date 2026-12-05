@@ -5,9 +5,12 @@ generators), so the tests need no audio files checked in and no network.
 """
 from __future__ import annotations
 
+import array
 import json
+import math
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 LOUD = [
@@ -104,16 +107,48 @@ def rms_db(path: Path, start: float, end: float) -> float:
     return float(found[-1]) if found and found[-1] != "-inf" else -120.0
 
 
-def first_sound(path: Path, floor_db: float = -40.0) -> float:
-    """Time of the first sound louder than floor_db, in seconds."""
-    result = run(
-        ["ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-map", "0:a:0", "-af",
-         f"silencedetect=noise={floor_db}dB:d=0.3", "-f", "null", "-"]
-    )
-    match = re.search(r"silence_end:\s*([\d.]+)", result.stderr)
-    if not match:
-        raise RuntimeError("no leading silence found in " + str(path))
-    return float(match.group(1))
+def _envelope(path: Path, seconds: float, hop: int = 40) -> list:
+    """Loudness envelope of the first `seconds` of a file: one RMS value per 5 ms."""
+    raw = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(path), "-map", "0:a:0", "-t", str(seconds),
+         "-ac", "1", "-ar", "8000", "-f", "s16le", "-"],
+        capture_output=True,
+    ).stdout
+    samples = array.array("h")
+    samples.frombytes(raw[: len(raw) // 2 * 2])
+    if sys.byteorder == "big":
+        samples.byteswap()
+    values = []
+    for start in range(0, len(samples) - hop + 1, hop):
+        block = samples[start:start + hop]
+        values.append(math.sqrt(sum(x * x for x in block) / hop))
+    return values
+
+
+def audio_lag(reference: Path, other: Path, seconds: float = 8.0, max_lag: float = 1.0) -> float:
+    """How much later (in seconds) the sound in `other` is than in `reference`.
+
+    Lines up the loudness envelopes of the two files and returns the shift that
+    fits best, to the nearest 5 ms. Using the whole envelope rather than the
+    first loud moment keeps this steady when the recording has random hiss, and
+    it still works after the audio has been leveled.
+    """
+    a, b = _envelope(reference, seconds), _envelope(other, seconds)
+    count = min(len(a), len(b))
+    a, b = a[:count], b[:count]
+    mean_a, mean_b = sum(a) / count, sum(b) / count
+    a = [x - mean_a for x in a]
+    b = [x - mean_b for x in b]
+    reach = int(max_lag / 0.005)
+    best_lag, best_score = 0, None
+    for lag in range(-reach, reach + 1):
+        if lag >= 0:
+            score = sum(x * y for x, y in zip(a, b[lag:]))
+        else:
+            score = sum(x * y for x, y in zip(a[-lag:], b))
+        if best_score is None or score > best_score:
+            best_lag, best_score = lag, score
+    return best_lag * 0.005
 
 
 def stream_info(path: Path) -> dict:

@@ -168,7 +168,10 @@ class SpeechTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)
+        if os.environ.get("STREAM_LEVELER_KEEP_TMP"):
+            print(f"kept {cls.tmp}")
+        else:
+            shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def process(self, name: str, *options: str) -> Path:
         out = self.tmp / name
@@ -223,7 +226,10 @@ class LoopbackTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        shutil.rmtree(cls.tmp, ignore_errors=True)
+        if os.environ.get("STREAM_LEVELER_KEEP_TMP"):
+            print(f"kept {cls.tmp}")
+        else:
+            shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def setUp(self):
         self.procs = []
@@ -303,7 +309,9 @@ class LoopbackTests(unittest.TestCase):
         sent, got = fixture.stream_info(self.video), fixture.stream_info(sink_file)
         self.assertEqual(got["video"]["codec_name"], sent["video"]["codec_name"])
         sent_packets, got_packets = int(sent["video"]["nb_read_packets"]), int(got["video"]["nb_read_packets"])
-        self.assertGreaterEqual(got_packets, sent_packets * 0.97, f"{got_packets} of {sent_packets} video packets arrived")
+        # The last moments can be cut off when the sender hangs up, so allow a second and a half.
+        self.assertGreaterEqual(got_packets, sent_packets - 45, f"{got_packets} of {sent_packets} video packets arrived")
+        self.assertLessEqual(got_packets, sent_packets)
         self.assertEqual(got["audio"]["codec_name"], "aac")
         self.assertEqual(int(got["audio"]["sample_rate"]), 48000)
 
@@ -314,9 +322,12 @@ class LoopbackTests(unittest.TestCase):
         loud, quiet = speaker_levels(sink_file, self.marks, until)
         self.assertLess(abs(loud - quiet), 3.0, f"speakers still {loud - quiet:.1f} LU apart after the relay")
 
-        # Sound and picture must stay in step: speech starts at the same moment as in the source.
-        drift = fixture.first_sound(sink_file) - fixture.first_sound(self.video)
-        self.assertLess(abs(drift), 0.1, f"audio moved by {drift * 1000:.0f} ms against the video")
+        # Sound and picture must stay in step. Measure how far the sound moved,
+        # then take off how far the picture moved, and what is left is the drift.
+        sound_moved = fixture.audio_lag(self.video, sink_file)
+        picture_moved = float(got["video"]["start_time"]) - float(sent["video"]["start_time"])
+        drift = sound_moved - picture_moved
+        self.assertLess(abs(drift), 0.05, f"audio moved by {drift * 1000:.0f} ms against the video")
 
         # The local recording holds the same processed stream.
         saved = list(records.glob("*.mkv"))

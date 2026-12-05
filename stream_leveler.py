@@ -54,6 +54,9 @@ OPTIONAL_FILTERS = ("arnndn", "afftdn", "ebur128")
 # real voices land within a couple of LU of it.
 CALIBRATED_LUFS = -22.1
 
+# How far under the requested ceiling the limiter is set. See build_chain.
+LIMITER_MARGIN_DB = 0.8
+
 
 def model_dir() -> Path:
     override = os.environ.get("STREAM_LEVELER_HOME")
@@ -196,8 +199,14 @@ def build_chain(audio: Audio, mode: str, model: Path | None) -> str:
         parts.append(f"dynaudnorm=f=150:g=7:o=0.5:p=0.95:m={max_gain:.2f}:r=0.1:t=0.01")
         parts.append("acompressor=threshold=-20dB:ratio=3:attack=5:release=120")
         parts.append(f"volume={audio.target_lufs - CALIBRATED_LUFS:.1f}dB")
-    ceiling = min(1.0, max(0.0625, 10 ** (audio.ceiling_db / 20)))
-    parts.append(f"alimiter=limit={ceiling:.4f}:level=0:attack=5:release=50")
+    # alimiter limits sample peaks, and the true peak between samples can sit
+    # more than a decibel higher. Running the limiter at four times the sample
+    # rate, 0.8 dB under the requested ceiling, keeps the true peak under the
+    # ceiling as well. Measured on real speech.
+    limit = min(1.0, max(0.0625, 10 ** ((audio.ceiling_db - LIMITER_MARGIN_DB) / 20)))
+    parts.append("aresample=192000")
+    parts.append(f"alimiter=limit={limit:.4f}:level=0:attack=5:release=50")
+    parts.append("aresample=48000")
     return ",".join(parts)
 
 
@@ -382,6 +391,10 @@ class Session:
                     self.rejected = True
                     say("Rejected a sender that used the wrong address or stream key.")
                     self.kill()
+                continue
+            if "Error during demuxing: I/O error" in line:
+                # How ffmpeg reports the sender hanging up. "Stream ended" follows.
+                say("  The sender closed the connection.")
                 continue
             if not self.quiet:
                 say("  ffmpeg: " + self.redact(line))
