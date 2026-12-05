@@ -1,5 +1,7 @@
 # stream-leveler
 
+[![tests](https://github.com/warrenops-dev/stream-leveler/actions/workflows/test.yml/badge.svg)](https://github.com/warrenops-dev/stream-leveler/actions/workflows/test.yml)
+
 Clean up the sound of a live stream while it is live.
 
 stream-leveler sits between your streaming software and YouTube, X, or anywhere else that takes RTMP. The picture passes through untouched. The sound gets background noise removed, every speaker brought to the same level, a steady overall loudness, and a limiter so nothing clips.
@@ -176,13 +178,13 @@ Processing audio this way takes little CPU. On the development laptop the full c
 
 ## Status
 
-Version 0.1. What has been tested, on Windows 11 with ffmpeg 9.0, all on one machine:
+Version 0.1. What has been tested, each time on a single machine (Windows 11 with ffmpeg 9.0 during development, and Ubuntu with ffmpeg 8.0 on every push):
 
 - A live RTMP stream through the relay into a stand-in destination: video arrives intact, speakers are leveled, sound stays in step with picture.
 - SRT input with a passphrase.
 - Pull mode (`--no-listen`).
 - A sender with the wrong stream key is dropped and nothing reaches the destination.
-- The relay waits for a sender for at least 100 seconds without restarting.
+- The relay waits for a sender for at least 100 seconds without restarting (checked by hand on Windows, not part of the test suite).
 
 What has **not** been tested yet:
 
