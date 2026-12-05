@@ -1,0 +1,14 @@
+# downloaded noise model when STREAM_LEVELER_HOME points here (the tests do this)
+.cache/
+
+# local recordings and personal config: these can hold stream keys
+recordings/
+stream-leveler.toml
+.env
+
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+dist/
+.venv/

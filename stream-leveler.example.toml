@@ -1,0 +1,33 @@
+# Copy this file to stream-leveler.toml and run:
+#
+#     python stream_leveler.py relay --config stream-leveler.toml
+#
+# stream-leveler.toml is in .gitignore, because it can hold stream keys.
+# Anything given on the command line wins over this file.
+
+# Where your streaming software sends to. The last part is the stream key.
+input = "rtmp://127.0.0.1:1935/live/in"
+
+# Where the cleaned stream goes. One line per platform.
+# ${NAME} is replaced with the environment variable NAME, so the key itself
+# does not have to be written here.
+outputs = [
+  "rtmps://a.rtmps.youtube.com/live2/${YOUTUBE_STREAM_KEY}",
+  # "rtmps://your-x-ingest-address/x/${X_STREAM_KEY}",
+]
+
+# Also keep a local copy of the processed stream (optional).
+record_dir = "recordings"
+
+# Loudness to aim for. -16 is the usual podcast level; -14 matches YouTube's reference level.
+target_lufs = -16
+
+# auto = neural noise removal (the model is downloaded once), falling back to basic.
+# Other values: "rnn", "fft", "off".
+denoise = "auto"
+
+# Set to false to keep each speaker at the level they arrive at.
+level = true
+
+# AAC bitrate of the outgoing audio, in kbps.
+audio_bitrate = 128

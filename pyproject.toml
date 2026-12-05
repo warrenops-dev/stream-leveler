@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stream-leveler"
+version = "0.1.0"
+description = "Clean up and level the audio of a live stream in real time, on its way to YouTube, X or any RTMP destination."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["live streaming", "podcast", "audio", "loudness", "noise suppression", "rtmp", "srt", "ffmpeg"]
+classifiers = [
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Multimedia :: Sound/Audio",
+  "Topic :: Multimedia :: Video",
+]
+
+[project.scripts]
+stream-leveler = "stream_leveler:main"
+
+[tool.setuptools]
+py-modules = ["stream_leveler"]
